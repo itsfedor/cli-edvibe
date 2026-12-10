@@ -81,3 +81,13 @@ def test_importer_requires_valid_tls_certificates():
     from cli_edvibe.core import test_english
     assert test_english.SSL_CTX.check_hostname is True
     assert test_english.SSL_CTX.verify_mode == ssl.CERT_REQUIRED
+
+
+def test_json_errors_are_machine_readable_without_tracebacks(monkeypatch):
+    def fail(self):
+        raise client.EdvibeNoReply('no reply')
+    monkeypatch.setattr(client.EdvibeSession, 'authenticate', fail)
+    result = CliRunner().invoke(edvibe_cli.cli, ['--json', 'whoami'])
+    assert result.exit_code == 1
+    assert json.loads(result.output) == {'ok': False, 'error': 'no reply'}
+    assert 'Traceback' not in result.output

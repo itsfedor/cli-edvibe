@@ -53,7 +53,18 @@ def emit(ctx, data, human=None):
 
 
 # ---------------------------------------------------------------------- CLI
-@click.group(invoke_without_command=True, context_settings=CONTEXT_SETTINGS)
+class EdvibeGroup(click.Group):
+    def invoke(self, ctx):
+        try:
+            return super().invoke(ctx)
+        except EdvibeError as exc:
+            if (ctx.obj or {}).get("json"):
+                click.echo(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
+                raise click.exceptions.Exit(1) from exc
+            raise click.ClickException(str(exc)) from exc
+
+
+@click.group(cls=EdvibeGroup, invoke_without_command=True, context_settings=CONTEXT_SETTINGS)
 @click.option("--email", envvar="EDVIBE_EMAIL", help="Edvibe login email")
 @click.option("--password", envvar="EDVIBE_PASSWORD", help="Edvibe password")
 @click.option("--session", default=None, help="Session cache path (default ~/.edvibe/session.json)")
