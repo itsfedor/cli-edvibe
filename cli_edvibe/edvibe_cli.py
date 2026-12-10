@@ -15,7 +15,7 @@ import time
 
 import click
 
-from .core.client import SESSION_DEFAULT, EdvibeError, EdvibeSession
+from .core.client import SESSION_DEFAULT, EdvibeError, EdvibeNoReply, EdvibeSession
 from .core import media as media_utils
 
 CONTEXT_SETTINGS = {"help_option_names": ["-h", "--help"]}
@@ -121,24 +121,26 @@ def login(ctx, check_only):
                  human=lambda d: f"Already logged in as {d['name']}. "
                                  f"Run `logout` first to switch accounts.")
             return
+        except EdvibeNoReply as exc:
+            emit(ctx, {"ok": False, "error": str(exc)},
+                 human=lambda d: f"Session check failed: {d['error']}")
+            raise SystemExit(1)
         except EdvibeError:
             pass
-    else:
-        sess.logout()  # explicit creds: force a fresh login
     if not email:
         email = click.prompt("Edvibe email")
     if not password:
         password = getpass.getpass("Edvibe password (hidden, not stored): ")
     sess.email, sess.password = email.strip(), password
     try:
-        u = sess.authenticate()
+        u = sess.authenticate(force=True)
     except EdvibeError as exc:
         emit(ctx, {"ok": False, "error": str(exc)},
              human=lambda d: f"Login failed: {d['error']}")
         raise SystemExit(1)
     emit(ctx, {"ok": True, "id": u.get("Id"), "name": u.get("FullName")},
          human=lambda d: f"Logged in as {d['name']} (id {d['id']}). "
-                         f"Session cached in {SESSION_DEFAULT}.")
+                         f"Session cached in {sess.session_path}.")
 
 
 @cli.command("doctor")
@@ -157,12 +159,16 @@ def doctor(ctx):
             add(f"dep:{mod}", True, "ok")
         except Exception as exc:
             add(f"dep:{mod}", False, str(exc))
-    path = (ctx.obj or {}).get("session") or SESSION_DEFAULT
-    add("session-file", os.path.exists(path), path)
     sess = get_session(ctx, login=False)
+    path = sess.session_path
+    add("session-file", os.path.exists(path), path)
+    no_reply = False
     try:
         u = sess.authenticate()
         add("login", True, f"{u.get('FullName')} (id {u.get('Id')})")
+    except EdvibeNoReply as exc:
+        no_reply = True
+        add("login", False, str(exc))
     except EdvibeError as exc:
         add("login", False, str(exc))
     ok = all(c["ok"] for c in checks)
@@ -170,8 +176,10 @@ def doctor(ctx):
     def _fmt(d):
         lines = [f"[{'OK' if c['ok'] else 'FAIL'}] {c['check']}: {c['detail']}"
                  for c in d["checks"]]
-        if not d["ok"]:
-            lines.append("Fix: run `cli-edvibe login` in your own terminal.")
+        if no_reply:
+            lines.append("No matching server reply; preserve the cached session and check connectivity before retrying.")
+        elif not d["ok"]:
+            lines.append("Inspect the failed checks before changing credentials or the cached session.")
         return "\n".join(lines)
 
     emit(ctx, {"ok": ok, "checks": checks}, human=_fmt)

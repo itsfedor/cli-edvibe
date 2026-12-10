@@ -48,10 +48,16 @@ EX_MAPPING = 6
 EX_TEXT = None         # "Article/Text/Writing" type not yet mapped
 
 SESSION_DEFAULT = os.path.join(os.path.expanduser("~"), ".edvibe", "session.json")
+CONNECT_TIMEOUT = float(os.environ.get("EDVIBE_CONNECT_TIMEOUT", "45"))
+RPC_TIMEOUT = float(os.environ.get("EDVIBE_RPC_TIMEOUT", "45"))
 
 
 class EdvibeError(RuntimeError):
     """Raised when the Edvibe WS API returns IsSuccess=false or transport fails."""
+
+
+class EdvibeNoReply(EdvibeError):
+    """No matching response arrived; the outcome of a write is unknown."""
 
 
 def client_time():
@@ -118,8 +124,9 @@ class EdvibeSession:
         self._ws = websocket.create_connection(
             f"{self.ws_base}?token={self.token}",
             origin=f"https://{self.domain}",
-            timeout=45,
+            timeout=CONNECT_TIMEOUT,
         )
+        self._ws.settimeout(RPC_TIMEOUT)
         return self._ws
 
     def rpc(self, controller, method, project, value=None):
@@ -147,15 +154,21 @@ class EdvibeSession:
                         if not resp.get("IsSuccess", True) and resp.get("Class") == "ConnectionController" and resp.get("Method") == "SetPage":
                             return resp
                         return resp
+            except (websocket.WebSocketTimeoutException, TimeoutError) as exc:
+                self._ws = None
+                raise EdvibeNoReply(
+                    f"no reply from {controller}.{method} within {RPC_TIMEOUT:g}s "
+                    "(no matching response received; cause and operation outcome unknown)"
+                ) from exc
             except Exception as exc:  # transport error -> reconnect once
                 self._ws = None
                 if attempt == 2:
                     raise EdvibeError(f"WS transport failure on {controller}.{method}: {exc}") from exc
         raise EdvibeError("unreachable")
 
-    def authenticate(self):
-        """Load a persisted token or mint + WS-login. Fills self.user."""
-        data = _load_session(self.session_path)
+    def authenticate(self, force=False):
+        """Load a token or log in, preserving any old cache until success."""
+        data = {} if force else _load_session(self.session_path)
         if data.get("token") and data.get("user"):
             self.token = data["token"]
             self.user = data["user"]
@@ -163,6 +176,9 @@ class EdvibeSession:
                 cu = self.get_current_user()
                 self.user = cu if isinstance(cu, dict) else self.user
                 return self.user
+            except EdvibeNoReply:
+                self._ws = None
+                raise
             except EdvibeError:
                 self.token = None
                 self._ws = None

@@ -1,6 +1,6 @@
 ---
 name: "cli-edvibe"
-description: "Use when working with Edvibe (edvibe.com) from a shell or an agent — building lessons from JSON specs, giving and reading homework, school analytics, book artwork, the teacher landing page. Never deletes anything."
+description: "Use when working with Edvibe from a shell or agent: lessons, homework, school analytics, artwork, and teacher sites."
 ---
 
 # cli-edvibe
@@ -106,10 +106,14 @@ alternatives; choose-option marks the correct one with `*` — `[going*/going on
 
 ## Rules
 
-- **NEVER delete or edit existing materials/lessons/exercises.** The harness has
-  no delete command by design. The only rebuild path is
-  `test-english import --replace-sections`, which recreates sections it created.
+- **Ask before destructive or consequential changes.** Commands can edit or
+  publish existing content. `test-english import --replace-sections` deletes
+  all exercises in matching sections, including those it did not create.
+  Check the target and back it up before writing.
 - **Dump before you rebuild:** `lesson dump --lesson ID --out file.json`.
+- A timeout is not proof of failure: inspect the target before retrying a write.
+  A silent RPC does not prove that the cached session was rejected; do not
+  delete it or trigger repeated logins while diagnosing connectivity.
 - **Homework goes to a named pupil.** If a request says "send this homework" with
   no student, ask which one — a wrong guess lands on a real sheet.
 - Tests create only `CLI-HARNESS-*` objects. Pacing: 0.8–2.0 s jitter, 150

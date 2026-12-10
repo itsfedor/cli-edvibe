@@ -8,7 +8,7 @@ _long = (_here / "README.md").read_text(encoding="utf-8")
 
 setup(
     name="cli-edvibe",
-    version="1.0.0",
+    version="1.0.1",
     description="Unofficial CLI for edvibe.com: lessons, homework, students, analytics over the reverse-engineered WebSocket RPC",
     long_description=_long,
     long_description_content_type="text/markdown",
